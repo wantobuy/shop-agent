@@ -1,6 +1,6 @@
 # shop-agent
 
- 电商Agent框架：基于Wantobuy Mcp接口的Harness框架，具有从商品发现、研究、下单、履约全链路的能力；同时支持开发者自定义Mcp层和定制业务逻辑。
+ 电商Agent框架：基于Wantobuy Mcp接口的Harness框架，具有从商品发现、研究、下单、履约全链路的能力；同时支持开发者自定义Mcp层和定制业务逻辑。便于开发者系统的创建电商能力、或集成至自己的Agent。
 
 ## 文档
 - [快速开始](docs/quickstart.md)
@@ -68,15 +68,7 @@ PYTHONPATH=./src python examples/03_fastapi_server.py --mcp    # 起 HTTP 服务
 PYTHONPATH=./src python examples/09_full_shopping.py --mcp     # 完整购物链路（真实 MCP）
 ```
 
-`07` 需要两个终端：先 `--serve` 起服务，再跑调用端。
-
-**模型一直不出字？** vLLM 新版把思考放在 `delta.reasoning`，`langchain-openai` 只认
-`reasoning_content`，思考期间内容会被整段丢弃（看起来像卡死）。示例对 `qwen` 模型会自动
-关闭思考；要强制开启可设 `SHOP_LLM_EXTRA_BODY={}`。
-
-变量表与「每个示例看什么」见 [`examples/README.md`](examples/README.md)，
-站点版说明见 [`docs/examples.md`](docs/examples.md)。
-
+变量表与「示例结果」见 [`examples/README.md`](examples/README.md)，
 
 
 ## 框架
