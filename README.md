@@ -1,22 +1,87 @@
 # shop-agent
 
-轻量电商 Agent 框架：接一个 MCP 就能跑起来，需要时再逐层加能力。
+ 电商Agent框架：基于Wantobuy Mcp接口的Harness框架，具有从商品发现、研究、下单、履约全链路的能力；同时支持开发者自定义Mcp层和定制业务逻辑。
 
 ## 文档
-
 - [快速开始](docs/quickstart.md)
 - [MCP 接入](docs/mcp.md)
 - [Skill](docs/skills.md)
 - [存储](docs/storage.md)
 - [扩展点](docs/extending.md)
 - [最小前端](docs/web.md)
-
 接 WanToBuy 官方 MCP 的注册、Key 和 Endpoint 说明见
 [开发者文档](https://developers.wantobuy.com.cn/docs/quickstart)。
 
-## 为什么轻
 
-框架只依赖四个内聚点：**模型 + 工具 + 一轮循环 + 事件流**。存储、推理范式、卡片、支付全部是可插拔的。
+## 安装
+```bash
+pip install shop-agent       # 内核
+```
+
+## 快速接入
+```python
+import asyncio
+from shop_agent import ShopAgent, MCPToolSource
+
+async def main():
+    agent = ShopAgent(
+        llm={"provider": "openai", "model": "gpt-4o-mini", "api_key": "sk-..."},
+        tools=MCPToolSource(url="https://api.example.com/mcp",
+                            headers={"Authorization": "Bearer <key>"}),
+        store="file://./data",
+    )
+    async for event in agent.stream("session-1", "帮我找抽纸"):
+        print(event)
+
+asyncio.run(main())
+```
+
+
+## Examples
+
+两种运行路径：**零 Key 本地跑**（脚本模型 + 本地假工具 / 离线 mock MCP），或 **接官方 MCP**（到 [WanToBuy 开发者平台](https://developers.wantobuy.com.cn/dev-login) 注册拿 Endpoint 和 Key）。
+
+**路径 A：零 Key 本地跑**（无需任何配置，在仓库根目录执行；已 `pip install -e` 时可省略 `PYTHONPATH=./src`）：
+
+```bash
+PYTHONPATH=./src python examples/01_lite_chat.py "现在几点"
+PYTHONPATH=./src python examples/02_ecommerce_cards.py        # 商品卡事件
+PYTHONPATH=./src python examples/04_skills.py "去阿尔山有什么攻略"
+PYTHONPATH=./src python examples/05_middleware.py             # 审计 / 限流 / 拦截支付
+PYTHONPATH=./src python examples/06_storage.py                # 会话持久化（--all 探测 redis/postgres）
+PYTHONPATH=./src python examples/07_custom_mcp_server.py --serve
+PYTHONPATH=./src python examples/08_custom_pack.py            # 自定义 Pack + 卡片
+PYTHONPATH=./src python examples/09_full_shopping.py          # 完整购物链路（路由/技能/中间件/卡片/护栏）
+
+# 离线 mock MCP（工具名与官方一致，走真实 MCP 协议）：
+PYTHONPATH=./src python examples/mock_mcp_server.py --serve   # 终端 1
+SHOP_MCP_URL=http://127.0.0.1:8765/mcp SHOP_MCP_KEY=mock \
+  PYTHONPATH=./src python examples/09_full_shopping.py --mcp   # 终端 2
+```
+
+**路径 B：接官方 MCP**：
+
+```bash
+cp examples/.env.example examples/.env   # 填入 SHOP_MCP_URL 和 SHOP_MCP_KEY，可选 SHOP_LLM_API_KEY
+PYTHONPATH=./src python examples/00_official_mcp.py "抽纸"     # 裸 MCP，需要官方 Key
+PYTHONPATH=./src python examples/03_fastapi_server.py --mcp    # 起 HTTP 服务 + 内置聊天页
+PYTHONPATH=./src python examples/09_full_shopping.py --mcp     # 完整购物链路（真实 MCP）
+```
+
+`07` 需要两个终端：先 `--serve` 起服务，再跑调用端。
+
+**模型一直不出字？** vLLM 新版把思考放在 `delta.reasoning`，`langchain-openai` 只认
+`reasoning_content`，思考期间内容会被整段丢弃（看起来像卡死）。示例对 `qwen` 模型会自动
+关闭思考；要强制开启可设 `SHOP_LLM_EXTRA_BODY={}`。
+
+变量表与「每个示例看什么」见 [`examples/README.md`](examples/README.md)，
+站点版说明见 [`docs/examples.md`](docs/examples.md)。
+
+
+
+## 框架
+
+框架依赖四个内聚点：**模型 + 工具 + 一轮循环 + 事件流**。存储、推理范式、卡片、支付全部是可插拔的。
 
 ```mermaid
 flowchart TB
@@ -68,37 +133,8 @@ flowchart TB
 | 协议 | text | text + card | + action / 审批 |
 | 范式 | none / react | + plan_execute | + 自定义 |
 
-## 安装
 
-```bash
-pip install shop-agent                 # 内核
-pip install "shop-agent[mcp]"          # 接 MCP
-pip install "shop-agent[openai]"       # OpenAI 兼容模型
-pip install "shop-agent[redis]"        # Redis 会话存储
-pip install "shop-agent[postgres]"     # Postgres 会话存储
-pip install "shop-agent[server]"       # FastAPI + uvicorn 宿主
-```
-
-## 30 行接入
-
-```python
-import asyncio
-from shop_agent import ShopAgent, MCPToolSource
-
-async def main():
-    agent = ShopAgent(
-        llm={"provider": "openai", "model": "gpt-4o-mini", "api_key": "sk-..."},
-        tools=MCPToolSource(url="https://api.example.com/mcp",
-                            headers={"Authorization": "Bearer <key>"}),
-        store="file://./data",
-    )
-    async for event in agent.stream("session-1", "帮我找抽纸"):
-        print(event)
-
-asyncio.run(main())
-```
-
-## 目录
+### 代码目录
 
 ```
 src/shop_agent/
@@ -111,7 +147,8 @@ examples/          可直接运行的示例（含 web 页面）
 tests/             协议快照、循环、插件、技能、HTTP、存储
 ```
 
-## 存储
+
+### 存储介质
 
 | spec | 说明 |
 |---|---|
@@ -125,9 +162,8 @@ tests/             协议快照、循环、插件、技能、HTTP、存储
 再实现 `StatefulStore` 的 `load_state / save_state`，`SessionMeta.session_type` 会自动来自 `state.session_type`。
 `CachedStore` 会自动把 state 代理到权威存储，宿主不用再手工剥 `primary`。
 
-## HTTP 宿主
 
-两档，按需要选：
+### HTTP宿主
 
 ```python
 # 1) demo：4 个端点，够跑通
@@ -158,7 +194,7 @@ GET    {prefix}/healthz                      存活探针
 语义：SSE 断开**不**取消回合（任务独立跑完，靠 attach 续看），只有显式 cancel 才停；
 事件同时 publish 到 turn bus，多实例可重连。`done` 永远是最后一帧，之后补 `data: [DONE]`。
 
-## 配置装配
+### 配置装配
 
 宿主不必记住 14 个构造参数，用一份字典即可：
 
@@ -181,7 +217,7 @@ await agent.setup()
 
 键与构造参数一一对应，显式传 `plugins` 时忽略 `pack`；`from_config(cfg, **overrides)` 的 overrides 优先。
 
-## 工具契约
+### Tools
 
 `Pack.required_tools` 声明“没有这些工具我就不工作”（glob），`setup()` 时检查：
 
@@ -193,7 +229,7 @@ await agent.setup()
 
 典型用途：MCP 工具改名、白名单 glob 写错，不再等到模型调用时才 503 `tool_missing`。
 
-## 状态与审批
+### 状态与审批
 
 - **状态**：pack 的 `snapshot()` 合并成会话级 `state`（购物车 / 待支付 / 地址簿），
   存 `StatefulStore`；`session_type` 也来自 `state.session_type`，侧栏分组靠它。
@@ -201,7 +237,7 @@ await agent.setup()
   用户确认后再由宿主 `decide_approval`；`MemoryStore` / `SqlStore` 都已实现，`ports_for_store(store)`
   会自动按存储能力装配四个端口（trace / 账本 / run 快照 / 审批），无需宿主写胶水。
 
-## 四个扩展点
+### 四个扩展点
 
 | 想改什么 | 怎么做 | 要不要改框架 |
 |---|---|---|
@@ -213,7 +249,7 @@ await agent.setup()
 
 ## 技能
 
-技能是纯 Markdown（`*/SKILL.md`），不需要写代码：
+技能是纯 Markdown（`*/SKILL.md`），不需要写代码；启动时校验工具名是否存在。
 
 ```markdown
 ---
@@ -226,66 +262,11 @@ tools: [product_search]
 ...
 ```
 
-支持多目录，后者覆盖前者；启动时校验工具名是否存在。
-
-## 协议
+### 协议
 
 所有输出都是 `AgentEvent`：`text.delta` / `block` / `tool.start` / `tool.end` / `done` / `error`。
 富内容装在 `Block` 里（`kind=card` 时由 Pack 声明 `card_type`），SSE / WebSocket / 函数调用共用同一结构。
 
-## 日志
-
-框架只在 `shop_agent.*` 命名空间下打 `logging` 日志，**不配置 handler、不调用 basicConfig**
-（库不该抢宿主的日志配置）。因此：
-
-- 宿主必须自己初始化日志，否则 INFO 会被丢弃（只有 WARNING+ 落到 lastResort）；
-- logger 都是 NOTSET，会继承 root 的级别：宿主把 root 设成 `DEBUG`，
-  框架的 `[tool] … args=…`、`[llm] turn=…` 等 DEBUG 日志就自动生效；
-- 宿主可用 `logging.getLogger("shop_agent").setLevel(...)` 单独调框架日志级别。
-
-宿主初始化日志的常见做法：把 root 设为 `INFO` 或 `DEBUG`，再把
-`httpx/mcp/langchain` 等第三方库压到 `WARNING`，避免它们的请求日志淹没业务日志。
-也可以用 `SHOP_LOG_LEVEL` 这类环境变量控制框架日志级别。
-
-## 示例
-
-示例提供两条干净的运行路径：**零 Key 本地跑**（脚本模型 + 本地假工具 / 离线 mock MCP），或 **接官方 MCP**（到 [WanToBuy 开发者平台](https://developers.wantobuy.com.cn/dev-login) 注册拿 Endpoint 和 Key）。
-
-**路径 A：零 Key 本地跑**（无需任何配置，在仓库根目录执行；已 `pip install -e` 时可省略 `PYTHONPATH=./src`）：
-
-```bash
-PYTHONPATH=./src python examples/01_lite_chat.py "现在几点"
-PYTHONPATH=./src python examples/02_ecommerce_cards.py        # 商品卡事件
-PYTHONPATH=./src python examples/04_skills.py "去阿尔山有什么攻略"
-PYTHONPATH=./src python examples/05_middleware.py             # 审计 / 限流 / 拦截支付
-PYTHONPATH=./src python examples/06_storage.py                # 会话持久化（--all 探测 redis/postgres）
-PYTHONPATH=./src python examples/07_custom_mcp_server.py --serve
-PYTHONPATH=./src python examples/08_custom_pack.py            # 自定义 Pack + 卡片
-PYTHONPATH=./src python examples/09_full_shopping.py          # 完整购物链路（路由/技能/中间件/卡片/护栏）
-
-# 离线 mock MCP（工具名与官方一致，走真实 MCP 协议）：
-PYTHONPATH=./src python examples/mock_mcp_server.py --serve   # 终端 1
-SHOP_MCP_URL=http://127.0.0.1:8765/mcp SHOP_MCP_KEY=mock \
-  PYTHONPATH=./src python examples/09_full_shopping.py --mcp   # 终端 2
-```
-
-**路径 B：接官方 MCP**：
-
-```bash
-cp examples/.env.example examples/.env   # 填入 SHOP_MCP_URL 和 SHOP_MCP_KEY，可选 SHOP_LLM_API_KEY
-PYTHONPATH=./src python examples/00_official_mcp.py "抽纸"     # 裸 MCP，需要官方 Key
-PYTHONPATH=./src python examples/03_fastapi_server.py --mcp    # 起 HTTP 服务 + 内置聊天页
-PYTHONPATH=./src python examples/09_full_shopping.py --mcp     # 完整购物链路（真实 MCP）
-```
-
-`07` 需要两个终端：先 `--serve` 起服务，再跑调用端。
-
-**模型一直不出字？** vLLM 新版把思考放在 `delta.reasoning`，`langchain-openai` 只认
-`reasoning_content`，思考期间内容会被整段丢弃（看起来像卡死）。示例对 `qwen` 模型会自动
-关闭思考；要强制开启可设 `SHOP_LLM_EXTRA_BODY={}`。
-
-变量表与「每个示例看什么」见 [`examples/README.md`](examples/README.md)，
-站点版说明见 [`docs/examples.md`](docs/examples.md)。
 
 ## License
 

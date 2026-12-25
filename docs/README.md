@@ -1,6 +1,6 @@
 # shop-agent 文档
 
-`shop-agent` 是一个轻量电商 Agent 框架：MCP 工具、Skill、可插拔存储、卡片协议和 SSE 宿主。
+`shop-agent` 是一个电商 Agent 框架：MCP 工具、Skill、可插拔存储、卡片协议和 SSE 宿主。
 
 ## 先看这里
 
