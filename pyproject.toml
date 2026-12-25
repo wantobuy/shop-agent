@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "shop-agent"
+name = "wantobuy-shop-agent"
 version = "0.1.0"
 description = "Lightweight agent harness for commerce: MCP tools, pluggable stores, skills and card protocol."
 readme = "README.md"

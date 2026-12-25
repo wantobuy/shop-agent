@@ -15,7 +15,7 @@
 
 ## 安装
 ```bash
-pip install shop-agent       # 内核
+pip install wantobuy-shop-agent       # 内核（import 名为 shop_agent）
 ```
 
 ## 快速接入
