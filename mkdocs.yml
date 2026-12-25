@@ -1,0 +1,48 @@
+site_name: shop-agent
+site_description: 轻量电商 Agent 框架：接一个 MCP 就能跑起来
+site_url: https://wantobuy.github.io/shop-agent/
+repo_url: https://github.com/wantobuy/shop-agent
+repo_name: wantobuy/shop-agent
+edit_uri: edit/main/docs/
+docs_dir: docs
+
+theme:
+  name: material
+  language: zh
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - content.code.copy
+    - content.action.edit
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/weather-night
+        name: 切换深色
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/weather-sunny
+        name: 切换浅色
+
+markdown_extensions:
+  - admonition
+  - tables
+  - fenced_code
+  - toc:
+      permalink: true
+
+plugins:
+  - search
+
+nav:
+  - 首页: README.md
+  - 快速开始: quickstart.md
+  - 示例: examples.md
+  - MCP 接入: mcp.md
+  - Skill: skills.md
+  - 存储: storage.md
+  - 扩展点: extending.md
+  - 最小前端: web.md

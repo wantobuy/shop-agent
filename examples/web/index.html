@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>shop-agent 最小前端</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 0; background: #f6f7f9; }
+    #app { max-width: 760px; margin: 0 auto; height: 100vh; display: flex; flex-direction: column; }
+    header { padding: 14px 18px; background: #fff; border-bottom: 1px solid #e6e8eb; font-weight: 600; }
+    #log { flex: 1; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+    .msg { max-width: 82%; padding: 10px 14px; border-radius: 12px; white-space: pre-wrap; line-height: 1.55; font-size: 14px; }
+    .user { align-self: flex-end; background: #2f6bff; color: #fff; }
+    .bot { align-self: flex-start; background: #fff; border: 1px solid #e6e8eb; }
+    .card { align-self: flex-start; background: #fff; border: 1px solid #e6e8eb; border-radius: 12px; padding: 12px; width: 300px; }
+    .card img { width: 100%; border-radius: 8px; margin-bottom: 8px; background: #f0f2f5; }
+    .card h4 { margin: 0 0 6px; font-size: 14px; }
+    .card .price { color: #e4393c; font-weight: 600; }
+    .card .shop { color: #8a919c; font-size: 12px; }
+    .card button, .card a.btn { margin-top: 10px; display: inline-block; background: #2f6bff; color: #fff; border: 0; border-radius: 8px; padding: 7px 12px; font-size: 13px; cursor: pointer; text-decoration: none; }
+    footer { display: flex; gap: 8px; padding: 14px; background: #fff; border-top: 1px solid #e6e8eb; }
+    input { flex: 1; padding: 11px 12px; border: 1px solid #dfe2e7; border-radius: 10px; font-size: 14px; }
+    button.send { padding: 0 20px; border: 0; border-radius: 10px; background: #2f6bff; color: #fff; font-size: 14px; cursor: pointer; }
+    .tool { align-self: flex-start; font-size: 12px; color: #8a919c; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <header>shop-agent 最小前端（SSE 协议演示）</header>
+  <div id="log"></div>
+  <footer>
+    <input id="q" placeholder="比如：帮我找抽纸" autocomplete="off" />
+    <button class="send" id="send">发送</button>
+  </footer>
+</div>
+<script>
+const log = document.getElementById('log');
+const input = document.getElementById('q');
+const button = document.getElementById('send');
+const sessionId = localStorage.getItem('shop_agent_sid') || '';
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function renderCard(data) {
+  const card = el('div', 'card');
+  if (data.image) card.appendChild(el('img')).src = data.image;
+  card.appendChild(el('h4', '', data.title || ''));
+  if (data.price_yuan) {
+    const price = el('div', 'price', '¥' + data.price_yuan);
+    card.appendChild(price);
+  }
+  if (data.shop_name) card.appendChild(el('div', 'shop', data.shop_name));
+  (data.actions || []).forEach((action) => {
+    if (action.kind === 'link' && action.payload && action.payload.url) {
+      const a = el('a', 'btn', action.label || '去购买');
+      a.href = action.payload.url; a.target = '_blank'; a.rel = 'noreferrer';
+      card.appendChild(a);
+    } else {
+      const b = el('button', '', action.label || '操作');
+      b.onclick = () => sendAction(action.id, action.payload || {});
+      card.appendChild(b);
+    }
+  });
+  log.appendChild(card);
+  log.scrollTop = log.scrollHeight;
+}
+
+async function readStream(response, onEvent) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const chunks = buffer.split('\n\n');
+    buffer = chunks.pop();
+    for (const chunk of chunks) {
+      const line = chunk.split('\n').find((l) => l.startsWith('data: '));
+      if (!line) continue;
+      const payload = line.slice(6);
+      if (payload === '[DONE]') return;
+      onEvent(JSON.parse(payload));
+    }
+  }
+}
+
+async function post(url, body, onEvent) {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) { alert('请求失败: ' + response.status); return; }
+  await readStream(response, onEvent);
+}
+
+let currentBubble = null;
+
+function handleEvent(event) {
+  if (event.type === 'text.delta') {
+    if (!currentBubble) { currentBubble = el('div', 'msg bot', ''); log.appendChild(currentBubble); }
+    currentBubble.textContent += event.text;
+    log.scrollTop = log.scrollHeight;
+  } else if (event.type === 'block') {
+    if (event.block.kind === 'card') renderCard(event.block.data || {});
+  } else if (event.type === 'tool.start') {
+    log.appendChild(el('div', 'tool', `→ 调用 ${event.name}`));
+  } else if (event.type === 'tool.end') {
+    log.appendChild(el('div', 'tool', `← ${event.name} ${event.ok ? 'ok' : '失败'}`));
+  } else if (event.type === 'error') {
+    log.appendChild(el('div', 'tool', `错误：${event.code} ${event.message}`));
+  } else if (event.type === 'done') {
+    currentBubble = null;
+  }
+}
+
+async function send() {
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  log.appendChild(el('div', 'msg user', text));
+  currentBubble = null;
+  await post('/v1/messages', { session_id: sessionId, text }, (event) => {
+    if (event.type === 'block' && event.session_id) localStorage.setItem('shop_agent_sid', event.session_id);
+    handleEvent(event);
+  });
+}
+
+async function sendAction(actionId, payload) {
+  currentBubble = null;
+  await post('/v1/actions', { session_id: sessionId, action_id: actionId, payload }, handleEvent);
+}
+
+button.onclick = send;
+input.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
+input.focus();
+</script>
+</body>
+</html>
