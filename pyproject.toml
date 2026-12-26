@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "wantobuy-shop-agent"
-version = "0.1.0"
-description = "Lightweight agent harness for commerce: MCP tools, pluggable stores, skills and card protocol."
+version = "0.1.1"
+description = "Ecommerce agent harness built on MCP: full-chain shopping, customizable tools and skills, and safe payment guardrails."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"

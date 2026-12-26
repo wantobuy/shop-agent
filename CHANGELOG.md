@@ -5,6 +5,19 @@
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-26
+
+### 变更
+
+- PyPI 包名调整为 `wantobuy-shop-agent`（导入名 `shop_agent` 保持不变）。
+- README 精简为门面版，文档统一收口至官网文档中心；所有文档链接改为绝对 URL，
+  修复 PyPI 项目页相对链接 404 的问题。
+
+### 新增
+
+- 示例：`mock_mcp_server.py`（离线 mock MCP Server）与 `10_buyer_auth.py`（买家认证流程示例）。
+- MCP 业务错误友好提示：`scope_required` 等权限/参数错误以可读提示返回给模型，传输层错误仍交由连接池重连。
+
 ## [0.1.0] - 2026-12-25
 
 首个公开版本。

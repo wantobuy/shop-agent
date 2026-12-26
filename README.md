@@ -1,265 +1,106 @@
 # shop-agent
 
- 电商Agent框架：基于Wantobuy Mcp接口的Harness框架，具有从商品发现、研究、下单、履约全链路的能力；同时支持开发者自定义Mcp层和定制业务逻辑。便于开发者系统的创建电商能力、或集成至自己的Agent。
+电商 Agent 框架：基于 WanToBuy MCP 接口构建的轻量 Harness 框架，具备从商品发现、研究、下单到履约的全链路能力；同时支持开发者自定义 MCP 层与业务逻辑，便于系统地构建电商能力、或将其集成至自有 Agent。PyPI 包名为 `wantobuy-shop-agent`，代码导入名为 `shop_agent`。
 
-## 文档
-- [快速开始](docs/quickstart.md)
-- [MCP 接入](docs/mcp.md)
-- [Skill](docs/skills.md)
-- [存储](docs/storage.md)
-- [扩展点](docs/extending.md)
-- [最小前端](docs/web.md)
-接 WanToBuy 官方 MCP 的注册、Key 和 Endpoint 说明见
-[开发者文档](https://developers.wantobuy.com.cn/docs/quickstart)。
-
+- **全链路电商**：覆盖商品发现、攻略研究、加购、议价、结算下单到订单履约、退款售后的完整交易链路；内置电商场景技能、商品卡 / 购物车卡协议与统一事件流，分钟级接入 WanToBuy 官方 MCP。
+- **可自定义**：工具层（官方 MCP、自建 MCP、本地函数）、业务规则（Skill、Middleware、Pack）、推理策略（ReAct / Plan-Execute / 自定义 Router）与存储（memory / file / Redis / Postgres）均可插拔定制，既支持独立搭建电商 Agent，也能作为能力模块嵌入你现有的 Agent。
+- **安全可靠**：内置支付护栏——模型自行调用 `pay` / `refund` 会被拦截，真实扣款必须由用户在卡片确认后由宿主系统发起；支持接口权限范围（scope）校验与错误友好降级、按 `tenant + user_ref` 隔离会话与状态，以及启动期工具契约检查（`strict` 模式下缺工具直接报错，不带病上线）。
 
 ## 安装
+
 ```bash
-pip install wantobuy-shop-agent       # 内核（import 名为 shop_agent）
+pip install "wantobuy-shop-agent[all]"
+```
+
+只想要最小内核（不含 MCP / Redis / FastAPI 等可选依赖）：
+
+```bash
+pip install wantobuy-shop-agent
 ```
 
 ## 快速接入
+
+到 [WanToBuy 开发者平台](https://developers.wantobuy.com.cn/dev-login) 注册开发者账号，拿到 Endpoint 和 Key 后：
+
 ```python
 import asyncio
-from shop_agent import ShopAgent, MCPToolSource
+from shop_agent import MCPToolSource, ShopAgent, TextDelta
+from shop_agent.packs.ecommerce import EcommercePack
 
 async def main():
     agent = ShopAgent(
-        llm={"provider": "openai", "model": "gpt-4o-mini", "api_key": "sk-..."},
-        tools=MCPToolSource(url="https://api.example.com/mcp",
-                            headers={"Authorization": "Bearer <key>"}),
-        store="file://./data",
+        llm={"provider": "openai", "model": "gpt-4o-mini", "api_key": "你的模型 Key"},
+        tools=MCPToolSource(
+            url="https://api.wantobuy.com.cn/mcp/",
+            headers={"Authorization": "Bearer 你的官方 MCP Key"},
+        ),
+        protocol="rich",
+        plugins=[EcommercePack()],   # 启用内置电商技能、商品卡与支付护栏
+        store="memory",
     )
-    async for event in agent.stream("session-1", "帮我找抽纸"):
-        print(event)
+    async for event in agent.stream("session-1", "帮我找抽纸", user_ref="buyer-001"):
+        if isinstance(event, TextDelta):
+            print(event.text, end="", flush=True)
+    await agent.aclose()
 
 asyncio.run(main())
 ```
 
+框架只输出统一的 `AgentEvent`（`text.delta` / `tool.start` / `tool.end` / `block` / `done` / `error`），你可以直接通过 SSE / WebSocket 推给任何前端。
 
-## Examples
+## 文档（统一维护在官网）
 
-两种运行路径：**零 Key 本地跑**（脚本模型 + 本地假工具 / 离线 mock MCP），或 **接官方 MCP**（到 [WanToBuy 开发者平台](https://developers.wantobuy.com.cn/dev-login) 注册拿 Endpoint 和 Key）。
+所有完整指南、配置说明和参数表统一在官网文档维护，不在仓库内重复维护副本：
 
-**路径 A：零 Key 本地跑**（无需任何配置，在仓库根目录执行；已 `pip install -e` 时可省略 `PYTHONPATH=./src`）：
+| 主题 | 链接 |
+|---|---|
+| 框架接入总览（含架构图） | https://developers.wantobuy.com.cn/docs/clients/shop-agent |
+| 平台快速开始（注册与拿 Key） | https://developers.wantobuy.com.cn/docs/quickstart |
+| 官方 MCP 端点与鉴权 | https://developers.wantobuy.com.cn/docs/official-mcp |
+| 技能与路由（SKILL.md / RuleRouter） | https://developers.wantobuy.com.cn/docs/guides/skills |
+| 存储与会话（Redis / Postgres / 多租户） | https://developers.wantobuy.com.cn/docs/guides/storage |
+| 扩展点（Middleware / Pack / 支付护栏） | https://developers.wantobuy.com.cn/docs/guides/extending |
+| HTTP 宿主与最小前端（SSE / 断线重连） | https://developers.wantobuy.com.cn/docs/guides/web |
+| 买家与身份（匿名 ref / 注册 / 权限） | https://developers.wantobuy.com.cn/docs/guides/identity |
+| 全部示例说明 | https://developers.wantobuy.com.cn/docs/examples |
+
+## 示例（克隆仓库后运行）
 
 ```bash
-PYTHONPATH=./src python examples/01_lite_chat.py "现在几点"
-PYTHONPATH=./src python examples/02_ecommerce_cards.py        # 商品卡事件
-PYTHONPATH=./src python examples/04_skills.py "去阿尔山有什么攻略"
-PYTHONPATH=./src python examples/05_middleware.py             # 审计 / 限流 / 拦截支付
-PYTHONPATH=./src python examples/06_storage.py                # 会话持久化（--all 探测 redis/postgres）
-PYTHONPATH=./src python examples/07_custom_mcp_server.py --serve
-PYTHONPATH=./src python examples/08_custom_pack.py            # 自定义 Pack + 卡片
-PYTHONPATH=./src python examples/09_full_shopping.py          # 完整购物链路（路由/技能/中间件/卡片/护栏）
+git clone https://github.com/wantobuy/shop-agent.git
+cd shop-agent
+pip install -e ".[all]"
+```
 
-# 离线 mock MCP（工具名与官方一致，走真实 MCP 协议）：
-PYTHONPATH=./src python examples/mock_mcp_server.py --serve   # 终端 1
+提供两种零门槛体验路径（无需担心跑不起来）：
+
+**路径 A：零 Key 本地跑**（用脚本模型和本地假工具，或用内置离线 mock MCP Server）
+
+```bash
+python examples/01_lite_chat.py "现在几点"
+python examples/02_ecommerce_cards.py        # 商品卡事件
+python examples/04_skills.py "去阿尔山有什么攻略"
+python examples/05_middleware.py             # 审计 / 限流 / 拦截支付
+python examples/06_storage.py                # 会话持久化（--all 探测 redis/postgres）
+python examples/08_custom_pack.py            # 自定义 Pack + 卡片
+
+# 离线 mock MCP：工具名与官方一致，走真实 MCP 协议
+python examples/mock_mcp_server.py --serve   # 终端 1
 SHOP_MCP_URL=http://127.0.0.1:8765/mcp SHOP_MCP_KEY=mock \
-  PYTHONPATH=./src python examples/09_full_shopping.py --mcp   # 终端 2
+  python examples/09_full_shopping.py --mcp  # 终端 2
 ```
 
-**路径 B：接官方 MCP**：
+**路径 B：接官方 MCP**（复制 `examples/.env.example` 为 `examples/.env` 并填入 Key）
 
 ```bash
-cp examples/.env.example examples/.env   # 填入 SHOP_MCP_URL 和 SHOP_MCP_KEY，可选 SHOP_LLM_API_KEY
-PYTHONPATH=./src python examples/00_official_mcp.py "抽纸"     # 裸 MCP，需要官方 Key
-PYTHONPATH=./src python examples/03_fastapi_server.py --mcp    # 起 HTTP 服务 + 内置聊天页
-PYTHONPATH=./src python examples/09_full_shopping.py --mcp     # 完整购物链路（真实 MCP）
+cp examples/.env.example examples/.env
+python examples/00_official_mcp.py "抽纸"     # 裸 MCP 工具列表与调用
+python examples/03_fastapi_server.py --mcp    # 起 HTTP 服务 + 内置网页聊天
+python examples/09_full_shopping.py --mcp     # 完整购物链路（真实 MCP）
 ```
 
-变量表与「示例结果」见 [`examples/README.md`](examples/README.md)，
-
-
-## 框架
-
-框架依赖四个内聚点：**模型 + 工具 + 一轮循环 + 事件流**。存储、推理范式、卡片、支付全部是可插拔的。
-
-```mermaid
-flowchart TB
-    subgraph APP["应用层（你的产品）"]
-        A1["多租户宿主 / 鉴权"]
-        A2["前端 SSE / WebSocket"]
-        A3["支付确认 / 审批"]
-    end
-
-    subgraph SA["shop-agent 框架"]
-        direction TB
-        E["ShopAgent.stream() → AgentEvent"]
-        subgraph CORE["核心模块"]
-            direction LR
-            C1["上下文<br/>ContextBuilder<br/>PromptStack · HistoryWindow<br/>SkillRegistry"]
-            C2["推理<br/>Paradigm<br/>LoopRunner / PlanRunner"]
-            C3["工具<br/>ToolSet + ToolPipeline<br/>Middleware · Policy · Gate"]
-        end
-        C4["存储 SessionStore / StatefulStore<br/>memory · file · redis · postgres"]
-        C5["端口 Ports<br/>trace · ledger · run · approval"]
-        P["事件协议 AgentEvent<br/>text.delta · block · tool.* · done · error"]
-    end
-
-    subgraph TOOLS["工具层（ToolSource）"]
-        T1["官方 MCP 单店"]
-        T2["官方 MCP 全局"]
-        T3["自定义 MCP / 本地函数"]
-    end
-
-    M["模型（OpenAI 兼容）<br/>vLLM · DeepSeek · GPT"]
-
-    APP -->|"stream()"| E
-    P -->|"AgentEvent"| APP
-    E --> CORE
-    CORE --> C4
-    CORE --> C5
-    CORE --> P
-    C3 <-->|"list_tools / invoke"| TOOLS
-    C2 <-->|"bind_tools + stream"| M
-```
-
-扩展点：改配置（模型 / MCP / 存储 / 范式）、写 Middleware（重试、限流、审计）、
-写 Pack（行业卡片与技能）、写 Paradigm（并行、多 agent）——都不需要改框架内核。
-
-| | L1 轻量 | L2 标准 | L3 完整 |
-|---|---|---|---|
-| 场景 | 脚本 / 个人工具 | 小产品 | 多租户平台 |
-| 存储 | memory / file | redis / postgres | 业务库 + 审计 |
-| 协议 | text | text + card | + action / 审批 |
-| 范式 | none / react | + plan_execute | + 自定义 |
-
-
-### 代码目录
-
-```
-src/shop_agent/
-├── core/          协议、端口、运行内核、上下文、技能、插件
-├── adapters/      MCP / OpenAI 兼容模型 / 本地函数工具
-├── packs/ecommerce/  电商默认包（卡片、渲染、技能），可不用
-├── hosts/fastapi/  HTTP 宿主：会话 CRUD + SSE + 卡片回调
-└── testing.py     脚本化模型，无需 Key 即可测试
-examples/          可直接运行的示例（含 web 页面）
-tests/             协议快照、循环、插件、技能、HTTP、存储
-```
-
-
-### 存储介质
-
-| spec | 说明 |
-|---|---|
-| `memory` | 默认，进程内 |
-| `file://./data` | 每个会话一个 jsonl（state 单独一个 `.state.json`） |
-| `redis://host:6379/0` | 多实例共享，key 前缀 `shop_agent:` |
-| `postgres://user:pass@host/db` | 自动建 `shop_agent_sessions` / `shop_agent_messages` |
-| `postgres://...\|redis://...` | PG 权威 + Redis 消息热缓存（缓存故障自动穿透） |
-
-实现 `SessionStore` 只需 5 个方法；如果还要支持“免模型接口写状态”（结算 / 客服会话 / 浮层），
-再实现 `StatefulStore` 的 `load_state / save_state`，`SessionMeta.session_type` 会自动来自 `state.session_type`。
-`CachedStore` 会自动把 state 代理到权威存储，宿主不用再手工剥 `primary`。
-
-
-### HTTP宿主
-
-```python
-# 1) demo：4 个端点，够跑通
-from shop_agent.hosts.fastapi import create_app
-app = create_app(agent)
-
-# 2) 生产：租约 / 断线重连 / 停止 / 会话 CRUD / 回放 / 审批 一次给全
-from shop_agent.hosts.fastapi import install_agent_api
-install_agent_api(app, agent_factory, prefix="/v1", auth=require_principal)
-```
-
-`install_agent_api` 提供的端点：
-
-```text
-POST   {prefix}/chat/stream                  SSE；同会话并发 -> 409 session_busy
-GET    {prefix}/sessions/{sid}/attach        断线重连（?last_id= 续点，回放 + 跟随）
-POST   {prefix}/sessions/{sid}/cancel        停止当前回合（bus 打标 + 取消任务）
-GET    {prefix}/sessions                     列表（含 session_type / metadata）
-GET    {prefix}/sessions/{sid}               详情：state + messages + runs
-PATCH  {prefix}/sessions/{sid}               重命名
-DELETE {prefix}/sessions/{sid}               删除
-GET    {prefix}/runs/{run_id}                回合事件回放
-GET    {prefix}/approvals/{nonce}            按一次性令牌查审批
-POST   {prefix}/approvals/{id}/decide        批准 / 拒绝
-GET    {prefix}/healthz                      存活探针
-```
-
-语义：SSE 断开**不**取消回合（任务独立跑完，靠 attach 续看），只有显式 cancel 才停；
-事件同时 publish 到 turn bus，多实例可重连。`done` 永远是最后一帧，之后补 `data: [DONE]`。
-
-### 配置装配
-
-宿主不必记住 14 个构造参数，用一份字典即可：
-
-```python
-from shop_agent import ShopAgent
-
-agent = ShopAgent.from_config({
-    "llm": {"provider": "deepseek", "model": "deepseek-chat", "api_key": "..."},
-    "tools": [make_tenant_source("http://localhost:8000/mcp", "sk-...")],
-    "store": "postgres://...|redis://localhost:6379/1",
-    "pack": "ecommerce",                       # 内置领域包，等价于 plugins=[EcommercePack(...)]
-    "pack_config": {"payment_secret": "...", "token_store": None, "token_ttl": 300},
-    "concurrency": {"llm": 8, "tool": 16, "search": 4},   # UpstreamGate
-    "turn_bus": "redis://localhost:6379/1",     # 不传则单实例 LocalTurnBus
-    "protocol": "rich",
-    "tool_contract": "strict",
-})
-await agent.setup()
-```
-
-键与构造参数一一对应，显式传 `plugins` 时忽略 `pack`；`from_config(cfg, **overrides)` 的 overrides 优先。
-
-### Tools
-
-`Pack.required_tools` 声明“没有这些工具我就不工作”（glob），`setup()` 时检查：
-
-| `tool_contract` | 行为 |
-|---|---|
-| `strict` | 缺工具直接抛 `ToolContractError`，装配失败（线上推荐） |
-| `warn`（默认） | 只记 error 日志，服务继续（demo / 灰度） |
-| `off` | 不检查 |
-
-典型用途：MCP 工具改名、白名单 glob 写错，不再等到模型调用时才 503 `tool_missing`。
-
-### 状态与审批
-
-- **状态**：pack 的 `snapshot()` 合并成会话级 `state`（购物车 / 待支付 / 地址簿），
-  存 `StatefulStore`；`session_type` 也来自 `state.session_type`，侧栏分组靠它。
-- **审批**：`Ports.approval`（`ApprovalPort`）让 pack 把“待确认支付/退款”落成 pending 记录，
-  用户确认后再由宿主 `decide_approval`；`MemoryStore` / `SqlStore` 都已实现，`ports_for_store(store)`
-  会自动按存储能力装配四个端口（trace / 账本 / run 快照 / 审批），无需宿主写胶水。
-
-### 四个扩展点
-
-| 想改什么 | 怎么做 | 要不要改框架 |
-|---|---|---|
-| 模型 / MCP / 存储 / 范式 | 改配置 | 否 |
-| 重试、限流、审计、脱敏 | 写 Middleware | 否 |
-| 行业能力（卡片、渲染、钩子） | 写 Pack | 否 |
-| 推理策略（并行、多 agent） | 写 Paradigm | 否 |
-| 事件协议语义 | — | 不建议，会破坏前端 |
-
-## 技能
-
-技能是纯 Markdown（`*/SKILL.md`），不需要写代码；启动时校验工具名是否存在。
-
-```markdown
----
-name: search_skill
-description: 搜索商品
-triggers: [搜, 找商品, 多少钱]
-tools: [product_search]
----
-# 搜索商品
-...
-```
-
-### 协议
-
-所有输出都是 `AgentEvent`：`text.delta` / `block` / `tool.start` / `tool.end` / `done` / `error`。
-富内容装在 `Block` 里（`kind=card` 时由 Pack 声明 `card_type`），SSE / WebSocket / 函数调用共用同一结构。
-
+环境变量表、每个示例「看什么」与常见问题见 [Examples 详细说明](https://developers.wantobuy.com.cn/docs/examples) 或仓库内 [`examples/README.md`](https://github.com/wantobuy/shop-agent/blob/main/examples/README.md)。
 
 ## License
 
-MIT
+[MIT](https://github.com/wantobuy/shop-agent/blob/main/LICENSE)

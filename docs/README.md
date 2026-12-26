@@ -1,5 +1,7 @@
 # shop-agent 文档
 
+> 完整文档统一维护在官网：[https://developers.wantobuy.com.cn/docs/clients/shop-agent](https://developers.wantobuy.com.cn/docs/clients/shop-agent)（技能、存储、扩展点、HTTP 宿主、买家身份均在官网对应指南页）。本目录保留仓库内离线参考副本，以官网为准。
+
 `shop-agent` 是一个电商 Agent 框架：MCP 工具、Skill、可插拔存储、卡片协议和 SSE 宿主。
 
 ## 先看这里
