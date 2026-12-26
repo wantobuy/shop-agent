@@ -38,6 +38,7 @@ server = ["fastapi>=0.110", "uvicorn>=0.29"]
 all = [
     "mcp>=2",
     "langchain>=1.0",
+    "langgraph>=1.0",
     "langchain-openai>=0.2",
     "redis>=5",
     "asyncpg>=0.29",

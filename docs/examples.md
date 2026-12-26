@@ -16,6 +16,7 @@ PYTHONPATH=./src python examples/04_skills.py "抽纸怎么选购"
 PYTHONPATH=./src python examples/05_middleware.py
 PYTHONPATH=./src python examples/09_full_shopping.py          # 完整购物链路
 PYTHONPATH=./src python examples/11_langchain_integration.py   # 已有 LangChain Agent 集成（子 Agent 工具）
+PYTHONPATH=./src python examples/12_langgraph_integration.py  # LangGraph 集成（ShopAgent 作为自定义 node）
 ```
 
 想验证「真的走 MCP 协议、但不依赖外部服务」，用自带的离线 `mock_mcp_server.py`：
@@ -85,6 +86,7 @@ PYTHONPATH=./src python examples/09_full_shopping.py --mcp       # 完整购物�
 | `09_full_shopping.py` | 完整购物链路：路由 + 技能 + 中间件 + 闸门 + 卡片 + 支付护栏 | 无（`--mcp` 接真实 MCP） |
 | `mock_mcp_server.py` | 离线 mock MCP Server，工具名与官方一致 | `.[mcp]` |
 | `11_langchain_integration.py` | 已有 LangChain Agent 通过 `shop_expert` 子 Agent 工具集成 ShopAgent | `.[all]` |
+| `12_langgraph_integration.py` | LangGraph `StateGraph`：意图路由 + 生活助手 node + `shop_node`（ShopAgent 包成自定义 node） | `.[all]` |
 | `10_buyer_auth.py` | 进阶参考：终端买家注册（匿名 → 手机号 → 迁移购物车），需业务后端提供买家认证接口（`/api/agents/resolve`、`/api/v1/buyer/*`），通过 `A2A_BASE_URL` 指定 | `.[mcp]` + 兼容后端 |
 
 ## 常用命令速查
@@ -113,6 +115,8 @@ PYTHONPATH=./src python examples/07_custom_mcp_server.py            # 终端 2
 - `07`：自定义工具不必改框架，暴露成 MCP 后与官方 MCP 用法完全一致。
 - `08`：行业能力打包成 Pack，换业务只换 Pack。
 - `09`：一条链路看全所有机制——router 命中 intent / 技能切换 / 中间件耗时 / 商品卡与购物车卡 / state 快照 / pay 被 Forbid 拦成 guardrail。
+- `11`：把 `ShopAgent` 包成 LangChain `@tool`（`shop_expert`），让已有的 `create_agent` 在保留原有工具的同时获得电商能力；买家身份用 `contextvars` 注入，卡片事件旁路交给前端。
+- `12`：把 `ShopAgent` 包成 LangGraph 自定义 node（`shop_node`），配合意图路由 + 普通聊天 node 组成 `StateGraph`；意图存进 state 走条件边而不进消息历史，卡片事件旁路交给前端。
 - `mock_mcp_server`：没有真实 Key 时替代官方端点，也是自定义 MCP 接入的最小模板。
 
 ## 09 的三轮输出

@@ -82,6 +82,7 @@ python examples/05_middleware.py             # 审计 / 限流 / 拦截支付
 python examples/06_storage.py                # 会话持久化（--all 探测 redis/postgres）
 python examples/08_custom_pack.py            # 自定义 Pack + 卡片
 python examples/11_langchain_integration.py # 已有 LangChain Agent 集成 ShopAgent（包成子 Agent 工具）
+python examples/12_langgraph_integration.py # LangGraph 集成 ShopAgent（包成自定义 node）
 
 # 离线 mock MCP：工具名与官方一致，走真实 MCP 协议
 python examples/mock_mcp_server.py --serve   # 终端 1
