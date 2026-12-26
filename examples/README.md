@@ -15,6 +15,7 @@ PYTHONPATH=./src python examples/02_ecommerce_cards.py
 PYTHONPATH=./src python examples/04_skills.py "抽纸怎么选购"
 PYTHONPATH=./src python examples/05_middleware.py
 PYTHONPATH=./src python examples/09_full_shopping.py          # 完整购物链路
+PYTHONPATH=./src python examples/11_langchain_integration.py   # 已有 LangChain Agent 集成（子 Agent 工具）
 ```
 
 想验证「真的走 MCP 协议、但不依赖外部服务」，用自带的离线 `mock_mcp_server.py`：
@@ -87,6 +88,7 @@ PYTHONPATH=./src python examples/09_full_shopping.py --mcp       # 完整购物�
 | `08_custom_pack.py` | 自定义 Pack：prompt + 必需工具 + 卡片 | 无 |
 | `09_full_shopping.py` | 完整链路：路由 + 技能 + 中间件 + 闸门 + 卡片 + 支付护栏（`--mcp` 接真实 MCP） | 无 |
 | `mock_mcp_server.py` | 离线 mock MCP Server，工具名与官方一致 | `.[mcp]` |
+| `11_langchain_integration.py` | 已有 LangChain Agent 通过 `shop_expert` 子 Agent 工具集成 ShopAgent | `.[all]` |
 | `10_buyer_auth.py` | 进阶参考：终端买家注册（匿名 → 手机号 → 迁移购物车）。额外依赖业务后端的买家认证 HTTP 接口（`/api/agents/resolve`、`/api/v1/buyer/*`），通过 `A2A_BASE_URL` 指定 | `.[mcp]` + 兼容后端 |
 
 ## 常用命令速查

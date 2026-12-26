@@ -29,7 +29,7 @@ from shop_agent.packs.ecommerce import EcommercePack
 
 async def main():
     agent = ShopAgent(
-        llm={"provider": "openai", "model": "gpt-4o-mini", "api_key": "你的模型 Key"},
+        llm={"provider": "openai", "model": "gpt-4o-mini", "api_key": "你的模型 Key", "base_url": ""},
         tools=MCPToolSource(
             url="https://api.wantobuy.com.cn/mcp/",
             headers={"Authorization": "Bearer 你的官方 MCP Key"},
@@ -48,9 +48,7 @@ asyncio.run(main())
 
 框架只输出统一的 `AgentEvent`（`text.delta` / `tool.start` / `tool.end` / `block` / `done` / `error`），你可以直接通过 SSE / WebSocket 推给任何前端。
 
-## 文档（统一维护在官网）
-
-所有完整指南、配置说明和参数表统一在官网文档维护，不在仓库内重复维护副本：
+## 文档
 
 | 主题 | 链接 |
 |---|---|
@@ -72,7 +70,7 @@ cd shop-agent
 pip install -e ".[all]"
 ```
 
-提供两种零门槛体验路径（无需担心跑不起来）：
+提供两种零门槛体验路径：
 
 **路径 A：零 Key 本地跑**（用脚本模型和本地假工具，或用内置离线 mock MCP Server）
 
@@ -83,6 +81,7 @@ python examples/04_skills.py "抽纸怎么选购"   # 命中选购攻略技能�
 python examples/05_middleware.py             # 审计 / 限流 / 拦截支付
 python examples/06_storage.py                # 会话持久化（--all 探测 redis/postgres）
 python examples/08_custom_pack.py            # 自定义 Pack + 卡片
+python examples/11_langchain_integration.py # 已有 LangChain Agent 集成 ShopAgent（包成子 Agent 工具）
 
 # 离线 mock MCP：工具名与官方一致，走真实 MCP 协议
 python examples/mock_mcp_server.py --serve   # 终端 1
