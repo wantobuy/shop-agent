@@ -2,8 +2,8 @@
 
     memory
     file://./data/sessions
-    redis://127.0.0.1:6379/0                     （需要 shop-agent[redis]）
-    postgres://user:pass@host/db                 （需要 shop-agent[postgres]）
+    redis://127.0.0.1:6379/0                     （需要 wantobuy-shop-agent[redis]）
+    postgres://user:pass@host/db                 （需要 wantobuy-shop-agent[postgres]）
     postgres://...|redis://127.0.0.1:6379/0      （PG 权威 + Redis 热缓存）
 """
 from __future__ import annotations

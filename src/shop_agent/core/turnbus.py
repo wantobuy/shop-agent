@@ -86,7 +86,7 @@ class RedisTurnBus:
         try:
             import redis.asyncio as aioredis
         except ImportError as exc:  # pragma: no cover
-            raise ImportError("需要安装: pip install 'shop-agent[redis]'") from exc
+            raise ImportError("需要安装: pip install 'wantobuy-shop-agent[redis]'") from exc
         self._redis = aioredis.from_url(redis_url, decode_responses=True)
         self.prefix = prefix
 

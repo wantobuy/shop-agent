@@ -18,7 +18,7 @@ def build_llm(config: Any) -> Any:
         try:
             from langchain_openai import ChatOpenAI
         except ImportError as exc:  # pragma: no cover
-            raise ImportError("需要安装: pip install 'shop-agent[openai]'") from exc
+            raise ImportError("需要安装: pip install 'wantobuy-shop-agent[openai]'") from exc
 
         # 只传「读超时秒数」：openai SDK 在 1.x 用 httpx、3.x 用 httpx2，
         # 传具体 Timeout 对象会因类型不匹配把连接直接判死（APIConnectionError）。

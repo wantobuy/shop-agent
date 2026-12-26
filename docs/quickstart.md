@@ -30,15 +30,15 @@ cp examples/.env.example examples/.env
 ## 无 Key 跑通
 
 ```bash
-PYTHONPATH=./src python examples/01_lite_chat.py "现在几点"
+PYTHONPATH=./src python examples/01_lite_chat.py "帮我找抽纸"
 ```
 
 （已 `pip install -e` 时可省略 `PYTHONPATH=./src`。）
 
-这个示例使用 `shop_agent.testing.scripted` 脚本模型，不需要 API Key，能直接看到：
+这个示例使用 `shop_agent.testing.scripted` 脚本模型，不需要 API Key，能直接看到本地 `product_search` 工具被调用以及文字输出：
 
-- `text.delta`
 - `tool.end`
+- `text.delta`
 
 ## 接真实模型
 
@@ -47,10 +47,9 @@ import asyncio
 
 from shop_agent import FunctionToolSource, ShopAgent, TextDelta, tool
 
-@tool(description="返回当前时间")
-def current_time(args):
-    from datetime import datetime
-    return {"now": datetime.now().isoformat(timespec="seconds")}
+@tool(name="product_search", description="按关键词搜索商品")
+def product_search(args):
+    return {"products": [{"title": "心相印抽纸 24 包", "price_yuan": "39.90"}], "total": 1}
 
 async def main():
     agent = ShopAgent(
@@ -60,12 +59,12 @@ async def main():
             "api_key": "sk-xxx",
             "base_url": None,
         },
-        tools=FunctionToolSource(current_time),
+        tools=FunctionToolSource(product_search),
         store="memory",
         plan="react",
     )
 
-    async for event in agent.stream("demo", "现在几点"):
+    async for event in agent.stream("demo", "帮我找抽纸"):
         if isinstance(event, TextDelta):
             print(event.text, end="")
 

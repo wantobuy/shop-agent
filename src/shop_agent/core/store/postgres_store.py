@@ -36,7 +36,7 @@ class PostgresStore:
         try:
             import asyncpg  # noqa: F401
         except ImportError as exc:  # pragma: no cover
-            raise ImportError("需要安装: pip install 'shop-agent[postgres]'") from exc
+            raise ImportError("需要安装: pip install 'wantobuy-shop-agent[postgres]'") from exc
         self.dsn = dsn
         self.min_size = min_size
         self.max_size = max_size

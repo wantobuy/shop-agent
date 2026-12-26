@@ -18,7 +18,7 @@
 
 ```bash
 cp examples/.env.example examples/.env
-PYTHONPATH=./src python examples/01_lite_chat.py "现在几点"
+PYTHONPATH=./src python examples/01_lite_chat.py "帮我找抽纸"
 ```
 
 10 个示例的清单、运行方式和「每个示例看什么」见 [示例](examples.md)，

@@ -1,6 +1,7 @@
 """04 · 技能：一个 SKILL.md 决定「用哪个工具、怎么答」。
 
-    PYTHONPATH=./src python examples/04_skills.py "去阿尔山有什么攻略"
+    PYTHONPATH=./src python examples/04_skills.py "抽纸怎么选购"
+    PYTHONPATH=./src python examples/04_skills.py "帮我找抽纸"   # 对照组：未命中选购技能，走商品搜索
 
 技能是纯 Markdown（examples/skills/guide/SKILL.md），不用写代码。
 命中后本轮工具会被收窄，事件流里的 session.started 会带出 skill 名。
@@ -44,13 +45,13 @@ def product_search(args):
     }
 
 
-@tool(name="guide_search", description="搜索目的地攻略")
+@tool(name="guide_search", description="搜索商品选购指南与避坑攻略")
 def guide_search(args):
     return {
         "guides": [
             {
-                "title": "阿尔山秋季攻略",
-                "summary": "9 月下旬到 10 月上旬看落叶松，建议 3 天，早晚温差大",
+                "title": "抽纸选购指南",
+                "summary": "优先选原生木浆、3 层及以上；认准执行标准 GB/T 20808，整箱囤货看单包到手价",
             }
         ]
     }
@@ -71,8 +72,8 @@ def script_for(matched: bool):
 
     if matched:
         return scripted(
-            ai_tool("guide_search", {"query": "阿尔山 秋季 攻略"}),
-            ai_text("阿尔山 9 月下旬到 10 月上旬最好，建议 3 天，记得带厚外套。"),
+            ai_tool("guide_search", {"query": "抽纸 选购 攻略"}),
+            ai_text("选购抽纸建议优先选原生木浆、3 层及以上，认准执行标准 GB/T 20808；囤货按单包到手价对比更划算。"),
         )
     return scripted(
         ai_tool("product_search", {"query": "抽纸"}),
@@ -82,7 +83,7 @@ def script_for(matched: bool):
 
 async def main() -> None:
     load_env()
-    text = sys.argv[1] if len(sys.argv) > 1 else "去阿尔山有什么攻略"
+    text = sys.argv[1] if len(sys.argv) > 1 else "抽纸怎么选购"
     registry = SkillRegistry.load([SKILLS_DIR], available_tools=TOOL_NAMES)
     matched = show_selection(registry, text)
 

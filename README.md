@@ -77,9 +77,9 @@ pip install -e ".[all]"
 **路径 A：零 Key 本地跑**（用脚本模型和本地假工具，或用内置离线 mock MCP Server）
 
 ```bash
-python examples/01_lite_chat.py "现在几点"
+python examples/01_lite_chat.py "帮我找抽纸"
 python examples/02_ecommerce_cards.py        # 商品卡事件
-python examples/04_skills.py "去阿尔山有什么攻略"
+python examples/04_skills.py "抽纸怎么选购"   # 命中选购攻略技能（对照：传“帮我找抽纸”走商品搜索）
 python examples/05_middleware.py             # 审计 / 限流 / 拦截支付
 python examples/06_storage.py                # 会话持久化（--all 探测 redis/postgres）
 python examples/08_custom_pack.py            # 自定义 Pack + 卡片

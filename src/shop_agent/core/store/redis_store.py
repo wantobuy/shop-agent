@@ -18,7 +18,7 @@ class RedisStore:
         try:
             import redis.asyncio as aioredis
         except ImportError as exc:  # pragma: no cover
-            raise ImportError("需要安装: pip install 'shop-agent[redis]'") from exc
+            raise ImportError("需要安装: pip install 'wantobuy-shop-agent[redis]'") from exc
         self._redis = aioredis.from_url(url, decode_responses=True)
         self.prefix = prefix
         self.owner_check = owner_check

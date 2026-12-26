@@ -10,9 +10,9 @@
 不配置任何 Key，直接运行即可。脚本模型按预设返回，但路由、技能、工具调用、中间件、卡片、存储都是真实逻辑：
 
 ```bash
-PYTHONPATH=./src python examples/01_lite_chat.py "现在几点"
+PYTHONPATH=./src python examples/01_lite_chat.py "帮我找抽纸"
 PYTHONPATH=./src python examples/02_ecommerce_cards.py
-PYTHONPATH=./src python examples/04_skills.py "去阿尔山有什么攻略"
+PYTHONPATH=./src python examples/04_skills.py "抽纸怎么选购"
 PYTHONPATH=./src python examples/05_middleware.py
 PYTHONPATH=./src python examples/09_full_shopping.py          # 完整购物链路
 ```
@@ -77,7 +77,7 @@ PYTHONPATH=./src python examples/09_full_shopping.py --mcp       # 完整购物�
 | 文件 | 内容 | 依赖 |
 |---|---|---|
 | `00_official_mcp.py` | 裸 MCP：握手、`tools/list`、`tools/call`（`--list` 只看工具） | 路径 B（无 Key 可看工具快照） |
-| `01_lite_chat.py` | 最小 Agent + 本地函数工具 + 事件流 | 无 |
+| `01_lite_chat.py` | 最小 Agent + 本地商品搜索工具 + 事件流 | 无 |
 | `02_ecommerce_cards.py` | MCP 工具 + 商品卡片（默认假数据，配了 MCP 环境变量自动接真实 MCP） | 无 |
 | `03_fastapi_server.py` | FastAPI + SSE + 自带聊天页（`--mcp` 接真实 MCP） | `.[server]` |
 | `04_skills.py` | 一个 `SKILL.md` 决定工具范围与输出 | 无 |
