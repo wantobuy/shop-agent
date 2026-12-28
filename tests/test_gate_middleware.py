@@ -100,6 +100,25 @@ async def test_inject_args_does_not_override_existing():
     assert seen["agent_user_ref"] == "explicit"
 
 
+async def test_inject_args_overwrite_forces_identity():
+    """身份字段（agent_user_ref）必须 overwrite=True：模型编造的 ref 会被强制覆盖成服务端值。
+
+    回归：之前 overwrite=False 导致模型自编 agent_user_ref → MCP 侧 resolve_user
+    当成新匿名用户 → 购物车/订单查不到数据。
+    """
+    seen: dict = {}
+    pipeline = ToolPipeline(
+        ToolSet([_echo_tool(seen)]),
+        middleware=[InjectArgs({"agent_user_ref": "user_ref"}, overwrite=True)],
+    )
+    await pipeline.invoke(
+        _ctx(user_ref="phone_13800138000"),
+        ToolCall(name="checkout", args={"agent_user_ref": "model_fabricated"}),
+    )
+    # 服务端值强制覆盖模型编造的值
+    assert seen["agent_user_ref"] == "phone_13800138000"
+
+
 async def test_forbid_blocks_model_direct_call():
     seen: dict = {}
     pipeline = ToolPipeline(

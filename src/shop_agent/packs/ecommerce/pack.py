@@ -76,10 +76,12 @@ class EcommercePack(Pack):
     # 多商品清单需要逐个检索：上限给足，重复搜索仍由 dedupe 拦截
     policy = ToolPolicy(max_calls=8, watch=("product_search", "search*"), message="本轮搜索已达上限，请用已有结果回答")
     # 买家身份由服务端注入（模型不需要也不该自己编 agent_user_ref）；
+    # overwrite=True：即使模型自己传了 agent_user_ref 也强制覆盖——
+    # 模型编造的 ref 会被 MCP 侧 resolve_user 当成新匿名用户，导致购物车/订单查不到数据。
     # 租户信息走 MCP 的 X-Agent-Code 头，不能塞进工具参数（会被 schema 拒绝）。
     # pay / refund 属于「必须用户确认后由系统发起」的动作，模型直接调用一律拒绝。
     middleware = (
-        InjectArgs(mapping={"agent_user_ref": "user_ref"}),
+        InjectArgs(mapping={"agent_user_ref": "user_ref"}, overwrite=True),
         Forbid(
             patterns=("pay", "refund"),
             message="支付/退款需要用户在支付卡上确认后由系统发起，请不要自行调用",
