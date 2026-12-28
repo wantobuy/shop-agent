@@ -70,3 +70,31 @@ def test_make_tenant_source_injects_header_from_ctx():
     headers = spec.headers(ctx) if callable(spec.headers) else spec.headers
     assert headers["X-Agent-Code"] == "demo"
     assert headers["Authorization"] == "Bearer k"
+
+
+def test_session_terminated_triggers_reconnect():
+    """a2a 重启后旧 session 失效 → MCPError('Session terminated') 必须被判为断连，
+    触发连接池 _drop + 重建重试，否则只能重启整个 a2a_agent 进程。"""
+    from mcp.shared.exceptions import MCPError
+    from mcp.types import INVALID_REQUEST, ErrorData
+
+    from shop_agent.adapters.mcp import _is_transport_error
+
+    dead = MCPError.from_error_data(ErrorData(code=INVALID_REQUEST, message="Session terminated"))
+    assert _is_transport_error(dead) is True
+
+
+def test_business_mcperror_not_treated_as_transport():
+    """工具业务报错（permission_denied 等）不能误判为断连——重建也没用，且可能重复下单。"""
+    from mcp.shared.exceptions import MCPError
+    from mcp.types import INTERNAL_ERROR, ErrorData
+
+    from shop_agent.adapters.mcp import _is_transport_error
+
+    business = MCPError.from_error_data(
+        ErrorData(code=INTERNAL_ERROR, message="permission_denied")
+    )
+    assert _is_transport_error(business) is False
+
+    # 普通网络断连仍走原逻辑
+    assert _is_transport_error(ConnectionError("reset by peer")) is True

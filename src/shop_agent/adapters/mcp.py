@@ -307,24 +307,34 @@ async def _run(conn: _Conn, fn: Any, fut: Any) -> None:
             fut.set_exception(exc)
 
 
+# session 失效的标志性 message：a2a 重启后旧 session 已不存在，
+# 客户端会把 404 包成 MCPError("Session terminated")（见 mcp/client/streamable_http.py）。
+# 这类不是工具业务报错，而是"这条连接废了"，必须重建重试，否则只能重启整个进程。
+_SESSION_DEAD_MARKERS = ("Session terminated", "Session not found", "Session expired")
+
+
 def _is_transport_error(exc: BaseException) -> bool:
     """区分"连接坏了"和"工具自己报错"：只有前者才重建重试。"""
     if isinstance(exc, (ConnectionError, TimeoutError)):
         return True
     names = {cls.__name__ for cls in type(exc).__mro__}
-    return bool(
-        names
-        & {
-            "BrokenResourceError",
-            "ClosedResourceError",
-            "EndOfStream",
-            "ConnectError",
-            "ConnectTimeout",
-            "ReadTimeout",
-            "RemoteProtocolError",
-            "StreamClosed",
-        }
-    )
+    if names & {
+        "BrokenResourceError",
+        "ClosedResourceError",
+        "EndOfStream",
+        "ConnectError",
+        "ConnectTimeout",
+        "ReadTimeout",
+        "RemoteProtocolError",
+        "StreamClosed",
+    }:
+        return True
+    # 应用层 session 失效（MCPError）：连接池以为连接还活着，但服务端已不认这个 session。
+    # 只认"session 已失效"的标志性文案，避免把工具业务报错（permission_denied 等）误判为断连。
+    if "MCPError" in names:
+        msg = str(exc)
+        return any(marker in msg for marker in _SESSION_DEAD_MARKERS)
+    return False
 
 
 class TenantMCPPool:
