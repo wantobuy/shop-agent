@@ -19,7 +19,7 @@ from ...core.runner.base import RunState
 from ...core.store.base import new_session_id
 from ...core.tools.policy import ToolPolicy
 from . import views
-from .cards import CART_CARD, ORDERS_CARD, PRODUCT_CARD
+from .cards import CART_CARD, ORDERS_CARD, PRODUCT_CARD, to_product_card
 from .flows.payment import (
     ConfirmError,
     ConfirmTokenManager,
@@ -74,7 +74,16 @@ class EcommercePack(Pack):
         "buy_external": {"kind": "link", "label": "去购买"},
     }
     # 多商品清单需要逐个检索：上限给足，重复搜索仍由 dedupe 拦截
-    policy = ToolPolicy(max_calls=8, watch=("product_search", "search*"), message="本轮搜索已达上限，请用已有结果回答")
+    # global_max_calls：跨步骤全局天花板——plan 每步 reset_counts 会清单步预算，
+    # 但全局不清。16 次覆盖「4 步 × 合并品类 2-3 query + 换 query 重试」正常 plan，
+    # 挡住「8 步 × 每步换 query」失控。
+    policy = ToolPolicy(
+        max_calls=8,
+        watch=("product_search", "search*"),
+        message="本轮搜索已达上限，请用已有结果回答",
+        global_max_calls=16,
+        global_message="本轮整体搜索次数已用完，请基于已有结果汇总，不要再调用搜索工具",
+    )
     # 买家身份由服务端注入（模型不需要也不该自己编 agent_user_ref）；
     # overwrite=True：即使模型自己传了 agent_user_ref 也强制覆盖——
     # 模型编造的 ref 会被 MCP 侧 resolve_user 当成新匿名用户，导致购物车/订单查不到数据。
@@ -109,13 +118,110 @@ class EcommercePack(Pack):
             )
         )
 
+    def postprocess_toolset(self, toolset: Any) -> None:
+        """给商品检索类工具挂 context_extract：把返回的商品列表沉淀进本轮上下文。
+
+        模型后续轮次的 system prompt 直接读到 recent_products（含真实 sku_id），
+        不用再从历史工具结果里猜——这是 cart/compare/interpret 技能的「最近展示商品」
+        和「user_product_refs」的权威来源之一（另一个是宿主通过 stream(context=) 注入）。
+        """
+        def _extract_recent_products(data: Any) -> dict[str, Any]:
+            products = views.extract_products(data)
+            recent: list[dict[str, Any]] = []
+            for p in products[:5]:
+                # SPU 结构：matched_sku_ids[0] 是本轮命中的 SKU
+                sku_id = p.get("sku_id")
+                if sku_id is None:
+                    matched = p.get("matched_sku_ids")
+                    if isinstance(matched, list) and matched:
+                        sku_id = matched[0]
+                # 兜底：skus[0].id
+                if sku_id is None:
+                    skus = p.get("skus")
+                    if isinstance(skus, list) and skus and isinstance(skus[0], dict):
+                        sku_id = skus[0].get("id")
+                if sku_id is not None:
+                    recent.append({"sku_id": sku_id, "title": p.get("title", "")})
+            return {"recent_products": recent} if recent else {}
+
+        for name in ("product_search", "product_lookup", "product_detail"):
+            spec = toolset.get(name)
+            if spec is not None:
+                spec.context_extract = _extract_recent_products
+
     async def before_run(self, ctx: ExecutionContext, state: RunState) -> None:
-        # 预留：搜索前注入用户偏好、店铺上下文等
-        return None
+        # 注册卡片计算钩子：plan 汇总步骤前调它拿到最终卡片列表，喂给 LLM 总结，
+        # 保证 LLM 说的和卡片展示的同源。core 层不依赖 pack，通过这个钩子解耦。
+        ctx.scratch["product_cards_provider"] = self.build_product_cards
+
+    def build_product_cards(self, tool_results: list[dict]) -> list[dict[str, Any]]:
+        """纯函数：从 tool_results 算出最终商品卡片列表（含 sku_id/title/price）。
+
+        与 after_run 渲染的卡片同源同顺序——plan 汇总步骤用它喂 LLM，
+        after_run 用它渲染前端卡片。两处拿到的必然一致。
+
+        分组策略：按 step.title 粗聚合（如"防晒"、"防蚊护肤"），
+        每个 step 内按 query 二次分组，每个 query 最多取 2 件，
+        整体去重（sku_id + product_id / title+price）。
+        不再硬编码 limit=10——品类多时自然多展示。
+        """
+        # 第一层：step_title → query → products
+        step_query_groups: dict[str, dict[str, list[dict[str, Any]]]] = {}
+        for result in tool_results:
+            if not result.get("ok"):
+                continue
+            name = str(result.get("name") or "")
+            data: Any = result.get("data")
+            if not name.startswith(("product_search", "search", "product_lookup", "product_detail")):
+                continue
+            step_title = result.get("step_title") or "其他"
+            args = result.get("args") or {}
+            query = str(args.get("query") or args.get("keyword") or "default")
+            found = list(views.extract_products(data))
+            if found:
+                step_query_groups.setdefault(step_title, {}).setdefault(query, []).extend(found)
+
+        # 整体去重：sku_id + product_id / title+price
+        seen_sku: set[int] = set()
+        seen_goods: set[Any] = set()
+        out: list[dict[str, Any]] = []
+
+        PER_QUERY_LIMIT = 2  # 每个 query 最多取 2 件
+
+        for step_title, query_groups in step_query_groups.items():
+            for query, items in query_groups.items():
+                for item in items[:PER_QUERY_LIMIT]:
+                    card = to_product_card(item)
+                    if card is None:
+                        continue
+                    sku_id = card["sku_id"]
+                    goods = card.get("product_id") or (card["title"], card.get("price_yuan"))
+                    if sku_id in seen_sku or goods in seen_goods:
+                        continue
+                    seen_sku.add(sku_id)
+                    seen_goods.add(goods)
+                    # 补 actions 字段（前端卡片需要）
+                    actions = []
+                    if card.get("purchase_mode") == "redirect":
+                        actions.append({
+                            "id": "buy_external",
+                            "label": "去购买",
+                            "kind": "link",
+                            "payload": {"url": card.get("buy_url"), "platform": card.get("buy_platform")},
+                        })
+                    else:
+                        actions.append({
+                            "id": "add_to_cart",
+                            "label": "加入购物车",
+                            "payload": {"sku_id": card["sku_id"]},
+                        })
+                    card["actions"] = actions
+                    out.append(card)
+
+        return out
 
     async def after_run(self, ctx: ExecutionContext, state: RunState) -> list[Block]:
         # 多次搜索的商品要先合并再渲染：逐个结果各渲染一次会导致重复卡片、且总数量失控
-        products: list[dict[str, Any]] = []
         blocks: list[Block] = []
         for result in state.extra.get("tool_results") or []:
             if not result.get("ok"):
@@ -124,7 +230,7 @@ class EcommercePack(Pack):
             data: Any = result.get("data")
 
             if name.startswith(("product_search", "search", "product_lookup", "product_detail")):
-                products.extend(views.extract_products(data))
+                continue  # 商品卡片统一走 build_product_cards，避免重复
             elif name.startswith("cart"):
                 if isinstance(data, dict):
                     cart = data.get("cart") or data
@@ -132,7 +238,13 @@ class EcommercePack(Pack):
             elif name.startswith(("orders", "order_list")):
                 if isinstance(data, dict) and isinstance(data.get("batches"), list):
                     blocks.append(views.orders_block(data["batches"]))
-        out = views.product_blocks(products) + blocks
+
+        # 商品卡片：调纯函数渲染（与 plan 汇总步骤同源）
+        product_blocks = [
+            Block(kind="card", card_type="product", data=card)
+            for card in self.build_product_cards(state.extra.get("tool_results") or [])
+        ]
+        out = product_blocks + blocks
         payment = await self._payment_block(ctx, state)
         if payment is not None:
             out.append(payment)

@@ -14,6 +14,14 @@ tools:
 后端只有一套购物车工具，**没有 seller_slug 参数**——店铺由工具从 `sku_id` 自动反查。
 跨店加购和单店加购用的是同一个 `cart_add`，你只需传 sku_id 和数量。
 
+## 上下文变量（权威来源）
+
+- **`user_product_refs`**：用户在前端显式选中的商品（宿主注入）。形如
+  `[{"sku_id": 23274, "title": "..."}, ...]`。用户说「买这个/第一个」时优先取这里。
+- **`recent_products`**：本轮工具返回值自动沉淀的最近商品列表（含真实 sku_id）。
+  `user_product_refs` 为空时从这里挑用户指定的那件。
+- 两者都在 system prompt 的【本轮上下文】块里，直接读值，禁止从对话历史猜 sku_id。
+
 ## 加购商品
 
 ### 工具
@@ -26,12 +34,12 @@ tools:
 2. **同一 sku 多次 cart_add 会累加数量**
    - 用户说"再加 2 个" → `cart_update(sku_id, quantity=当前数量+2)`
    - 不确定当前数量 → 先 `cart_view` 查看
-3. **sku_id 必须从【最近展示的商品列表】中提取真实值，不要猜测**
+3. **sku_id 必须从【本轮上下文】的 user_product_refs / recent_products 中提取真实值，不要猜测**
 4. **quantity 范围 1-999**
 
 ### 加购流程
 用户："买第一个"
-→ 从【最近展示的商品列表】提取 sku_id
+→ 从 user_product_refs（无则 recent_products）提取 sku_id
 → `cart_add(sku_id=23274, quantity=1)`
 → 正文只确认一句"已加入购物车"；件数、金额、明细由购物车卡片展示，不要复述
 

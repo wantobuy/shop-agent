@@ -53,3 +53,12 @@ class Pack:
     def render(self, result: Any) -> list[Block]:
         """工具结果 -> Block。默认不渲染。"""
         return []
+
+    def postprocess_toolset(self, toolset: Any) -> None:
+        """toolset 装配后钩子：pack 可给特定工具挂 context_extract 等元数据。
+
+        原地修改 toolset（如 spec.context_extract = ...），无返回值。
+        用途：把工具返回值里的关键实体（如商品列表）沉淀进本轮上下文，
+        模型后续轮次的 system prompt 能直接读到，不用从历史工具结果猜。
+        """
+        return None

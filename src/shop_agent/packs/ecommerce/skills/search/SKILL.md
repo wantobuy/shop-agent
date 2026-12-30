@@ -10,6 +10,10 @@ tools:
 
 # 搜索商品
 
+## 强制规则
+**必须先调用 `product_search` 获取真实商品数据，禁止凭记忆/训练数据编造商品名称、价格、SKU ID。**
+你不认识任何具体商品——所有商品信息只能来自工具返回值。
+
 ## 工具选择
 - **跨店找（默认）**：`product_search(query, filters)`
 - **限定某店找**：`product_search(query, filters)` 且 `filters.seller_id = 店铺ID`（不是 seller_slug 参数）

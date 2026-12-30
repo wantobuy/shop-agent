@@ -18,6 +18,10 @@ class ToolSpec:
     description: str = ""
     parameters: dict[str, Any] = field(default_factory=lambda: dict(EMPTY_SCHEMA))
     fn: Callable[[dict[str, Any]], Any] | None = None
+    # 工具返回后自动沉淀进本轮上下文的提取器：
+    # fn(result_data) -> dict（如 {"recent_products": [...]}），由 pack 提供，
+    # 框架在每次成功工具调用后合并进 ctx.scratch["context"]。
+    context_extract: Callable[[Any], dict[str, Any]] | None = None
 
     async def invoke(self, args: dict[str, Any], ctx: Any = None) -> Any:
         """fn 可以是 (args) 或 (args, ctx)；后者用于按租户动态取鉴权头等。"""

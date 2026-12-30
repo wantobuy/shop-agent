@@ -180,6 +180,14 @@ class ShopAgent:
             include = list(self.include or []) + list(self._resolved.tools_include)
             toolset = await build_toolset(self.sources, include=include or None, exclude=self.exclude)
             self._check_tool_contract(toolset)
+            # pack 后处理：给特定工具挂 context_extract（如 product_search 沉淀 recent_products）
+            for pack in self._resolved.packs:
+                hook = getattr(pack, "postprocess_toolset", None)
+                if hook is not None:
+                    try:
+                        hook(toolset)
+                    except Exception:  # pack 钩子失败不阻断装配
+                        pass
             # 完整工具表：技能只能收窄「本轮」的工具，宿主/REST 永远用这一份
             self.base_toolset = toolset
 

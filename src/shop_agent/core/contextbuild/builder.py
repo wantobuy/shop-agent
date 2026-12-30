@@ -26,6 +26,30 @@ logger = logging.getLogger("shop_agent.context")
 OMITTED_TOOL_RESULT = "（历史工具结果已省略）"
 
 
+def _render_context_block(context: dict[str, Any]) -> str:
+    """把本轮上下文字典渲染成 system prompt 里的权威上下文块。
+
+    key 用原样（如 user_product_refs / recent_products），value 用 JSON
+    保证结构化数据（列表/嵌套对象）对模型可读；空值整体不渲染。
+    """
+    items: list[str] = []
+    for key, value in context.items():
+        if value is None or value == "" or value == [] or value == {}:
+            continue
+        try:
+            rendered = json.dumps(value, ensure_ascii=False, default=str)
+        except (TypeError, ValueError):
+            rendered = str(value)
+        items.append(f"{key}={rendered}")
+    if not items:
+        return ""
+    return (
+        "【本轮上下文】以下为权威数据（来自宿主交互或工具返回值，非对话历史猜测）：\n"
+        + "\n".join(items)
+        + "\n如需引用其中实体（如 SKU），直接使用上述值，禁止编造或重新搜索同类实体。"
+    )
+
+
 @dataclass
 class BuiltContext:
     messages: list[Any]
@@ -60,6 +84,14 @@ class ContextBuilder:
         toolset = self.toolset
         active_skill = None
 
+        # 本轮上下文块：宿主通过 stream(context={...}) 注入的权威数据
+        # （如 user_product_refs），以及框架自动沉淀的 session 上下文
+        # （如 recent_products，由工具 extractor 产出）。与偏好块同级，
+        # 模型应把它当「已知事实」直接使用，禁止再去搜索/猜测对应实体。
+        turn_context = _render_context_block(ctx.scratch.get("context") or {})
+        if turn_context:
+            system = f"{system}\n\n{turn_context}"
+
         if preferences:
             system = (
                 f"{system}\n\n【用户偏好】{json.dumps(preferences, ensure_ascii=False, default=str)}\n"
@@ -68,7 +100,16 @@ class ContextBuilder:
 
         if self.skills and len(self.skills):
             system = (system + "\n\n" + self.skills.catalog_prompt()).strip()
-            skill = self.skills.select(user_text)
+            # 前端按钮 action 优先：用户点「解读/对比/议价」按钮时直接指定 skill，
+            # 避免编辑后的文本偶然包含其他 skill 关键词导致路由错误
+            action_hint = (ctx.scratch.get("context") or {}).get("_action")
+            skill = None
+            if action_hint:
+                # action 值与 skill name 对齐：compare→compare_skill, interpret→interpret_skill
+                candidate_name = f"{action_hint}_skill"
+                skill = self.skills.get(candidate_name)
+            if skill is None:
+                skill = self.skills.select(user_text)
             if skill is not None:
                 active_skill = skill.name
                 system = f"{system}\n\n{skill.to_prompt()}"

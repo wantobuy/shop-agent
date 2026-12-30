@@ -9,7 +9,7 @@ import logging
 import time
 from typing import Any, AsyncIterator
 
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
 from ..context import ExecutionContext
 from ..protocol import AgentEvent, Done, ErrorEvent, TextDelta, Thinking, ToolEnd, ToolStart
@@ -21,6 +21,11 @@ logger = logging.getLogger("shop_agent.loop")
 
 # 落库的工具结果摘要长度：够模型复用数据，又不至于把历史撑爆
 TRACE_LIMIT = 1500
+
+# 每 turn 最多执行的 tool_calls 数：防止模型一次响应塞太多 tool_calls
+# （如"搜防晒"一步调 8 个 product_search 劫持全局预算）。
+# 同一品类的合理并行（防晒霜/太阳帽/墨镜 = 3 个）够用，超出的丢弃。
+MAX_TOOL_CALLS_PER_TURN = 3
 
 
 class LoopRunner:
@@ -58,6 +63,24 @@ class LoopRunner:
         except NotImplementedError:  # 自定义 ChatModel 可能不支持 schema 绑定
             return self.llm
 
+    def _sync_context_message(self, ctx: ExecutionContext, state: RunState) -> None:
+        """每次 LLM 调用前，把本轮上下文（含工具 extractor 沉淀的 recent_products）
+        同步进首条 system 消息。messages 只在轮次开始组装一次，工具调用后上下文
+        可能新增实体，不同步则下一轮模型读不到。"""
+        context = ctx.scratch.get("context") or {}
+        if not context:
+            return
+        from ..contextbuild.builder import _render_context_block
+
+        block = _render_context_block(context)
+        if not block:
+            return
+        body = f"{self.system_prompt}\n\n{block}" if self.system_prompt else block
+        if state.messages and isinstance(state.messages[0], SystemMessage):
+            state.messages[0] = SystemMessage(content=body)
+        else:
+            state.messages.insert(0, SystemMessage(content=body))
+
     async def _chunks(self, llm: Any, messages: list[Any]) -> AsyncIterator[Any]:
         """模型流式输出；配了闸门就走闸门，避免重复两段 for。"""
         if self.gate is None:
@@ -70,7 +93,11 @@ class LoopRunner:
 
     async def run(self, ctx: ExecutionContext, state: RunState) -> AsyncIterator[AgentEvent]:
         # PlanRunner 可按步骤收窄工具；普通 ReAct 继续用全量工具
-        toolset = state.extra.get("toolset") or self.pipeline.toolset
+        # 注意：不能用 `or`——空 ToolSet（filter(include=[])）被当 falsy 会回退全量工具集，
+        # 导致汇总步骤"已禁用工具集"失效，模型仍能调 product_search。
+        toolset = state.extra.get("toolset", None)
+        if toolset is None:
+            toolset = self.pipeline.toolset
         if self.prepare is not None:
             prepared = await self.prepare(ctx, state)
             if prepared is not None:
@@ -81,6 +108,7 @@ class LoopRunner:
         produced_text = False
         try:
             for _turn in range(self.max_turns):
+                self._sync_context_message(ctx, state)
                 aggregated: Any = None
                 started = time.monotonic()
                 first_ms: int | None = None
@@ -112,6 +140,28 @@ class LoopRunner:
                 state.messages.append(ai)
 
                 calls = ai.tool_calls or []
+
+                # 空工具集（如汇总步骤）：模型可能"记忆"了之前的 tool schema，
+                # 仍生成 tool_calls。执行层强制剥离——只保留文字，不执行任何工具。
+                if not toolset.to_llm_tools():
+                    if calls:
+                        logger.info(
+                            "[llm] 空工具集，剥离 %d 个 tool_calls（汇总步骤不应调工具）",
+                            len(calls),
+                        )
+                    calls = []
+                    ai = AIMessage(content=ai.content, tool_calls=[])
+                    state.messages[-1] = ai
+
+                # 每 turn 最多执行 MAX_TOOL_CALLS_PER_TURN 个 tool_calls：
+                # 防止模型一次响应塞太多 tool_calls（如"搜防晒"一步调 8 个 product_search）。
+                if len(calls) > MAX_TOOL_CALLS_PER_TURN:
+                    logger.info(
+                        "[llm] tool_calls 截断: %d → %d（每 turn 最多 %d 个）",
+                        len(calls), MAX_TOOL_CALLS_PER_TURN, MAX_TOOL_CALLS_PER_TURN,
+                    )
+                    calls = calls[:MAX_TOOL_CALLS_PER_TURN]
+
                 if not calls:
                     reason = "stop"
                     break
@@ -160,7 +210,7 @@ class LoopRunner:
                     )
                     # 供 Pack 的 after_run 渲染卡片，避免再查一次数据
                     state.extra.setdefault("tool_results", []).append(
-                        {"name": call.get("name", ""), "ok": result.ok, "data": result.data}
+                        {"name": call.get("name", ""), "ok": result.ok, "data": result.data, "args": call.get("args", {})}
                     )
                     state.messages.append(
                         ToolMessage(
@@ -176,13 +226,15 @@ class LoopRunner:
             yield Done(reason="error", usage=state.extra.get("usage") or {})
             return
 
-        # 工具轮次用尽但没产出任何文字：补一次“无工具总结”，否则 PlanRunner
+        # 工具轮次用尽但没产出任何文字：补一次"无工具总结"，否则 PlanRunner
         # 会把整个步骤判失败，用户只看到工具卡、没有回答。
-        if reason == "max_turns" and not produced_text:
+        # 空工具集（如汇总步骤）也可能产出 0 字（模型生成 tool_calls 被剥离后没文字），
+        # 同样需要补一次总结，否则用户只看到卡片、没有推荐语。
+        if not produced_text:
             try:
-                logger.info("[llm] 工具轮次用尽，补一次无工具总结 msgs=%d", len(state.messages))
+                logger.info("[llm] 无文字输出，补一次总结 msgs=%d", len(state.messages))
                 nudge = HumanMessage(
-                    content="（系统提示）工具调用轮次已用尽。请直接基于以上已获得的工具结果回答用户，不要再调用工具。"
+                    content="（系统提示）请直接基于以上已获得的工具结果回答用户，不要再调用工具。"
                 )
                 synthesized: Any = None
                 chars = 0

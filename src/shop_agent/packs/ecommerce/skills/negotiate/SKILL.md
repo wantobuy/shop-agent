@@ -1,7 +1,7 @@
 ---
 name: negotiate_skill
 description: 与卖家议价，获取更优惠的价格
-triggers: [议价, 便宜点, 打折, 优惠, 能不能少, 砍价, 最低价]
+triggers: [帮我议价, 砍价, 便宜点, 能不能少, 打折, 最低价, 优惠多少]
 tools:
   - negotiate
   - negotiate_auto

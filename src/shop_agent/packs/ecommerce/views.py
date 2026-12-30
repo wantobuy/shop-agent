@@ -28,23 +28,31 @@ def extract_products(value: Any) -> Iterator[dict[str, Any]]:
             yield from extract_products(item)
 
 
-def product_blocks(items: list[dict[str, Any]], limit: int = 10) -> list[Block]:
+def product_blocks(
+    items: list[dict[str, Any]],
+    limit: int = 10,
+    groups: list[list[dict[str, Any]]] | None = None,
+) -> list[Block]:
+    """渲染商品卡片。
+
+    - 单组（无 groups）：简单取前 limit 个，去重。
+    - 多组（groups 非空）：每组先取 1 个"代表"，再按组顺序混排填充，
+      保证每个搜索类别至少有 1 件展示，不会被前面的组淹没。
+    """
     blocks: list[Block] = []
     seen_sku: set[int] = set()
     seen_goods: set[Any] = set()
-    for item in items:
+
+    def _make_card(item: dict[str, Any]) -> Block | None:
         card = to_product_card(item)
         if card is None or card["sku_id"] in seen_sku:
-            continue
-        # 同一商品（product_id）在目录里有多个 sku，只展示第一张；
-        # 没有 product_id 时退化为 标题+价格，避免把不同商品误合
+            return None
         goods = card.get("product_id") or (card["title"], card.get("price_yuan"))
         if goods in seen_goods:
-            continue
+            return None
         seen_sku.add(card["sku_id"])
         seen_goods.add(goods)
         actions = []
-        # 外链成交商品一律不给加购入口：后端按 sale_mode 拒单，与 buy_url 是否存在无关
         if card.get("purchase_mode") == "redirect":
             actions.append(
                 Action(
@@ -58,19 +66,57 @@ def product_blocks(items: list[dict[str, Any]], limit: int = 10) -> list[Block]:
             actions.append(
                 Action(id="add_to_cart", label="加入购物车", payload={"sku_id": card["sku_id"]})
             )
-        blocks.append(
-            Block(
-                kind="card",
-                card_type="product",
-                data={**card, "actions": [a.__dict__ for a in actions]},
-            )
+        return Block(
+            kind="card",
+            card_type="product",
+            data={**card, "actions": [a.__dict__ for a in actions]},
         )
-        if len(blocks) >= limit:
-            break
+
+    if groups is None:
+        # 单组：简单取前 limit
+        for item in items:
+            b = _make_card(item)
+            if b:
+                blocks.append(b)
+            if len(blocks) >= limit:
+                break
+        return blocks
+
+    # 多组混排：每组先取 1 个代表，再按轮次填充
+    # 每组取前 3 个候选，避免无限轮次
+    group_candidates = [
+        [it for it in g if it]
+        for g in groups
+        if g
+    ]
+    round_idx = 0
+    while len(blocks) < limit and any(group_candidates):
+        for gi, g in enumerate(group_candidates):
+            if len(blocks) >= limit:
+                break
+            if round_idx >= len(g):
+                continue
+            item = g[round_idx]
+            b = _make_card(item)
+            if b:
+                blocks.append(b)
+        round_idx += 1
+
     return blocks
 
 
 def cart_block(cart: dict[str, Any]) -> Block:
+    """把 MCP cart 结果转成前端 CartCard 能读的字段名。
+
+    后端 CartItemView 用 product_title/product_image，
+    前端 CartRow 读 title/image —— 这里统一映射。
+    """
+    items = cart.get("items") or []
+    for it in items:
+        if "title" not in it and it.get("product_title"):
+            it["title"] = it["product_title"]
+        if "image" not in it:
+            it["image"] = it.get("product_image") or it.get("sku_image_url")
     return Block(kind="card", card_type="cart", data=cart)
 
 

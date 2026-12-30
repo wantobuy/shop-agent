@@ -172,6 +172,17 @@ class ToolPipeline:
                     error=str(data.get("message") or data["error"]),
                     code="tool_error",
                 )
+            # 工具声明了 context_extract 时，把返回值里的关键实体（如商品列表）
+            # 沉淀进本轮上下文；后续模型轮次的 system prompt 能直接读到，
+            # 不用再从历史工具结果里猜 sku_id。
+            extract = getattr(spec, "context_extract", None)
+            if extract is not None:
+                try:
+                    derived = extract(data)
+                except Exception:  # 提取器失败不影响主流程
+                    derived = None
+                if isinstance(derived, dict) and derived:
+                    ctx.scratch.setdefault("context", {}).update(derived)
             return ToolResult(ok=True, data=data)
         except asyncio.TimeoutError:
             return ToolResult(ok=False, error=f"工具 {call.name} 超时（{self.timeout_s}s）")
